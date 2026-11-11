@@ -1,0 +1,14 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+BreakBeforeBraces: Allman
+ColumnLimit: 100
+SpaceBeforeParens: ControlStatements
+PointerAlignment: Right
+IndentCaseLabels: false
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AlignAfterOpenBracket: Align
+SortIncludes: true
+BreakBeforeBinaryOperators: All
+AlignConsecutiveAssignments: true
+AlignConsecutiveDeclarations: false
+MaxEmptyLinesToKeep: 5

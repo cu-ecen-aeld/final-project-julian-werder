@@ -1,0 +1,21 @@
+#ifndef EMU_CAN_H
+#define EMU_CAN_H
+
+/*
+ * CAN TX task of the car bus emulator. Every 1 ms it advances the model time,
+ * evaluates the model and sends the messages that are due on FDCAN1.
+ * FDCAN1 must be started (HAL_FDCAN_Start) before the scheduler runs.
+ *
+ * EMU_CAN_LOOPBACK=1 (via -DEMU_EXTRA_DEFINES) selects FDCAN external
+ * loopback instead of normal mode, for bench tests without a bus.
+ */
+
+#ifndef EMU_CAN_LOOPBACK
+#define EMU_CAN_LOOPBACK 0
+#endif
+
+/* Creates the "emuCan" task (static stack and control block). Call after
+ * osKernelInitialize() and before osKernelStart(). */
+void emuCanTaskCreate(void);
+
+#endif /* EMU_CAN_H */
