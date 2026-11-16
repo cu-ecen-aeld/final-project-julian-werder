@@ -1,0 +1,9 @@
+config BR2_PACKAGE_CANLOG
+	bool "canlog"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Kernel module that captures CAN frames into a ring buffer
+	  exposed as /dev/canlog.
+
+comment "canlog needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL

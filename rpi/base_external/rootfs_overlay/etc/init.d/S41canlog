@@ -1,0 +1,33 @@
+#!/bin/sh
+# Loads the canlog module and starts canlogd, which logs every can0 frame to the SD card.
+# Runs after S40can, but canlog also attaches if can0 comes up later.
+
+LOG_FILE=/root/canlog.log
+
+case "$1" in
+start)
+	echo "Starting canlog"
+	modprobe canlog || exit 1
+	start-stop-daemon -S -q -n canlogd -a /usr/bin/canlogd -- -d -f $LOG_FILE || exit 1
+	;;
+stop)
+	echo "Stopping canlog"
+	start-stop-daemon -K -q -n canlogd -s TERM
+	# canlogd holds /dev/canlog open until it exits, and rmmod fails while it does
+	for i in 1 2 3 4 5; do
+		pidof canlogd > /dev/null || break
+		sleep 1
+	done
+	rmmod canlog
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+
+exit 0

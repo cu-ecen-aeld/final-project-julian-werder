@@ -1,0 +1,15 @@
+# kbuild output
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+.module-common.o
+Module.symvers
+modules.order
+# daemon and test binaries
+canlogd/canlogd
+canlog/test/cansend-seq
+canlog/test/canlog-dump
+# build logs
+*.log

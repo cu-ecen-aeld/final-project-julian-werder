@@ -1,0 +1,5 @@
+config BR2_PACKAGE_CANLOGD
+	bool "canlogd"
+	help
+	  Daemon that reads /dev/canlog, writes the frames to a log file
+	  and streams them to TCP clients.

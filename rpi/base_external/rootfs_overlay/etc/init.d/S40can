@@ -1,0 +1,26 @@
+#!/bin/sh
+# Brings up can0 (MCP2515 HAT) at the car bus bitrate.
+
+BITRATE=500000
+
+case "$1" in
+start)
+	echo "Starting can0 at $BITRATE bit/s"
+	ip link set can0 down 2>/dev/null
+	ip link set can0 up type can bitrate $BITRATE || exit 1
+	;;
+stop)
+	echo "Stopping can0"
+	ip link set can0 down
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+
+exit 0

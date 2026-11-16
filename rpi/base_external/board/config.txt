@@ -1,0 +1,23 @@
+# Raspberry Pi 3 B+ boot config, based on Buildroot's board/raspberrypi3-64/config_3_64bit.txt
+# plus SPI and the MCP2515 overlay for the Waveshare RS485 CAN HAT.
+
+start_file=start.elf
+fixup_file=fixup.dat
+
+kernel=Image
+
+disable_overscan=1
+
+gpu_mem_256=100
+gpu_mem_512=100
+gpu_mem_1024=100
+
+# serial console on ttyAMA0
+dtoverlay=miniuart-bt
+
+arm_64bit=1
+
+# CAN HAT: MCP2515 on SPI0 CE0, interrupt on GPIO25.
+# oscillator must match the crystal on the HAT (12 MHz on current boards, 8 MHz on older ones)
+dtparam=spi=on
+dtoverlay=mcp2515-can0,oscillator=12000000,interrupt=25,spimaxfrequency=2000000

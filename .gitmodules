@@ -1,0 +1,3 @@
+[submodule "rpi/buildroot"]
+	path = rpi/buildroot
+	url = https://gitlab.com/buildroot.org/buildroot/

@@ -1,0 +1,20 @@
+################################################################################
+#
+# canlogd
+#
+################################################################################
+
+CANLOGD_VERSION = 1.0
+CANLOGD_SITE = $(BR2_EXTERNAL_CANLOG_PATH)/../canlogd
+CANLOGD_SITE_METHOD = local
+CANLOGD_LICENSE = MIT
+
+define CANLOGD_BUILD_CMDS
+	$(MAKE) $(TARGET_CONFIGURE_OPTS) -C $(@D)
+endef
+
+define CANLOGD_INSTALL_TARGET_CMDS
+	$(INSTALL) -D -m 0755 $(@D)/canlogd $(TARGET_DIR)/usr/bin/canlogd
+endef
+
+$(eval $(generic-package))

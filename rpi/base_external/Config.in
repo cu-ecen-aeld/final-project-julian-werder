@@ -1,0 +1,2 @@
+source "$BR2_EXTERNAL_CANLOG_PATH/package/canlog/Config.in"
+source "$BR2_EXTERNAL_CANLOG_PATH/package/canlogd/Config.in"
