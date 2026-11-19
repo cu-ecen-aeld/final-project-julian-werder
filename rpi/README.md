@@ -46,7 +46,8 @@ interface exists, in-order reads, overflow counting, blocking reads, interface r
 ## canlogd daemon
 `canlogd` reads `/dev/canlog` and appends every frame to `/root/canlog.log` (on the SD card; `/var/log` is tmpfs),
 one candump-style line per frame: `(1731700000.123456) 0A0 [8] 01 02 03 04 05 06 07 08`. It flushes after every read
-and syncs to the card at most once a second. `-d` runs it as a daemon (messages go to syslog), `-f` changes the file.
+and syncs to the card at most once a second. `-d` runs it as a daemon (messages go to syslog), `-f` changes the file,
+`-m` the size at which it rotates to `canlog.log.1` (default 32 MiB, so the log stays under ~64 MiB of the rootfs).
 
 At boot `S40can` brings up `can0`, then `S41canlog` loads the module and starts `canlogd`. `S41canlog stop` stops the
 daemon before `rmmod`, since the module can't unload while `canlogd` holds `/dev/canlog` open.
