@@ -18,7 +18,7 @@ stop)
 		pidof canlogd > /dev/null || break
 		sleep 1
 	done
-	rmmod canlog
+	rmmod canlog || exit 1
 	;;
 restart)
 	"$0" stop

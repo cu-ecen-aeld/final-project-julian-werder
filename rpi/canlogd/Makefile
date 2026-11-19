@@ -4,11 +4,13 @@ CC = $(CROSS_COMPILE)gcc
 endif
 CFLAGS ?= -g -Wall -Werror
 LDFLAGS ?=
+# canlog.h lives with the module; Buildroot passes its copy of the canlog package here
+CANLOG_INC ?= ../canlog
 
 all: canlogd
 
 canlogd: canlogd.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+	$(CC) $(CFLAGS) -I$(CANLOG_INC) -o $@ $^ $(LDFLAGS)
 
 clean:
 	rm -f canlogd

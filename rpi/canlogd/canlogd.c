@@ -4,16 +4,22 @@
  *
  *   (1731700000.123456) 0A0 [8] 01 02 03 04 05 06 07 08
  *
- *   canlogd [-d] [-f logfile]
+ *   canlogd [-d] [-f logfile] [-m maxbytes]
  *     -d          run as a daemon (messages go to syslog)
  *     -f logfile  log file (default /root/canlog.log; /var/log is tmpfs)
+ *     -m maxbytes rotate the log at this size (default 32 MiB, 0 = no limit)
  *
  * The file is flushed after every read and synced to the card at most once a
- * second, so a power cut loses about a second of frames. SIGINT/SIGTERM stop
- * it cleanly and log the module's counters.
+ * second, so a power cut loses about a second of frames. At maxbytes the file
+ * becomes logfile.1 (replacing the old one), so the log never uses more than
+ * about 2 x maxbytes of the 120 MB rootfs. SIGINT/SIGTERM stop it cleanly and
+ * log the module's counters.
  */
+#define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,10 +31,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../canlog/canlog.h"
+#include "canlog.h"
 
 #define CANLOG_DEV "/dev/canlog"
 #define DEFAULT_LOG_FILE "/root/canlog.log"
+#define DEFAULT_MAX_BYTES (32UL * 1024UL * 1024UL)
 #define READ_BATCH 64
 #define SYNC_INTERVAL_S 1
 #define NS_PER_SEC 1000000000ULL
@@ -40,6 +47,7 @@
 
 static volatile sig_atomic_t stopRequested = 0;
 static int useSyslog = 0;
+static sigset_t waitMask; // signal mask inside ppoll(): SIGINT/SIGTERM unblocked
 
 static void onSignal(int sig)
 {
@@ -63,17 +71,47 @@ static void logMsg(int prio, const char *fmt, ...)
     va_end(ap);
 }
 
-// no SA_RESTART, so a blocking read returns EINTR and the loop sees the flag
+// SIGINT/SIGTERM stay blocked except inside ppoll(), so a signal can't arrive between the stop check
+// and the wait (it would be lost and the wait would block forever on an idle bus)
 static int setupSignals(void)
 {
     struct sigaction sa;
+    sigset_t block;
+
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = onSignal;
     if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0)
     {
         return -1;
     }
+    sigemptyset(&block);
+    sigaddset(&block, SIGINT);
+    sigaddset(&block, SIGTERM);
+    if (sigprocmask(SIG_BLOCK, &block, &waitMask) < 0)
+    {
+        return -1;
+    }
+    sigdelset(&waitMask, SIGINT);
+    sigdelset(&waitMask, SIGTERM);
     return 0;
+}
+
+// The full log becomes logPath.1 (replacing the previous one) and a new file starts
+static FILE *rotateLog(FILE *out, const char *logPath)
+{
+    char old[PATH_MAX];
+
+    snprintf(old, sizeof(old), "%s.1", logPath);
+    if (fsync(fileno(out)) != 0)
+    {
+        logMsg(LOG_WARNING, "canlogd: fsync %s: %s", logPath, strerror(errno));
+    }
+    fclose(out);
+    if (rename(logPath, old) < 0)
+    {
+        logMsg(LOG_WARNING, "canlogd: rename %s: %s", logPath, strerror(errno));
+    }
+    return fopen(logPath, "a");
 }
 
 static int daemonize(void)
@@ -147,15 +185,25 @@ static void logStats(int dev, unsigned long long written)
 int main(int argc, char **argv)
 {
     const char *logPath = DEFAULT_LOG_FILE;
+    unsigned long maxBytes = DEFAULT_MAX_BYTES;
     int runDaemon = 0, opt;
+    char *end;
 
-    while ((opt = getopt(argc, argv, "df:")) != -1)
+    while ((opt = getopt(argc, argv, "df:m:")) != -1)
     {
         switch (opt)
         {
         case 'd': runDaemon = 1; break;
         case 'f': logPath = optarg; break;
-        default: fprintf(stderr, "usage: %s [-d] [-f logfile]\n", argv[0]); return 2;
+        case 'm':
+            maxBytes = strtoul(optarg, &end, 0);
+            if (*end != '\0')
+            {
+                fprintf(stderr, "canlogd: bad -m value: %s\n", optarg);
+                return 2;
+            }
+            break;
+        default: fprintf(stderr, "usage: %s [-d] [-f logfile] [-m maxbytes]\n", argv[0]); return 2;
         }
     }
 
@@ -191,12 +239,24 @@ int main(int argc, char **argv)
     logMsg(LOG_INFO, "canlogd: logging %s to %s", CANLOG_DEV, logPath);
 
     struct canlog_record recs[READ_BATCH];
+    struct pollfd pfd = {.fd = dev, .events = POLLIN};
     unsigned long long written = 0;
     time_t lastSync = time(NULL);
     int rc = 0;
 
     while (!stopRequested)
     {
+        // the only place the stop signals can arrive: ppoll() returns EINTR and the loop sees the flag
+        if (ppoll(&pfd, 1, NULL, &waitMask) < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            logMsg(LOG_ERR, "canlogd: poll: %s", strerror(errno));
+            rc = 1;
+            break;
+        }
         ssize_t r = read(dev, recs, sizeof(recs));
         if (r < 0)
         {
@@ -208,11 +268,19 @@ int main(int argc, char **argv)
             rc = 1;
             break;
         }
+        if (r == 0)
+        {
+            // the driver never returns 0 while open; stop instead of spinning
+            logMsg(LOG_ERR, "canlogd: %s returned end of file", CANLOG_DEV);
+            rc = 1;
+            break;
+        }
         for (size_t i = 0; i < (size_t)r / sizeof(recs[0]); i++)
         {
             writeRecord(out, &recs[i]);
             written++;
         }
+        // a full card (ENOSPC) or a card error ends here with the reason in syslog
         if (fflush(out) != 0)
         {
             logMsg(LOG_ERR, "canlogd: write %s: %s", logPath, strerror(errno));
@@ -222,14 +290,35 @@ int main(int argc, char **argv)
         time_t now = time(NULL);
         if (now - lastSync >= SYNC_INTERVAL_S)
         {
-            fsync(fileno(out));
+            if (fsync(fileno(out)) != 0)
+            {
+                logMsg(LOG_ERR, "canlogd: fsync %s: %s", logPath, strerror(errno));
+                rc = 1;
+                break;
+            }
             lastSync = now;
+        }
+        if (maxBytes > 0 && (unsigned long)ftell(out) >= maxBytes)
+        {
+            out = rotateLog(out, logPath);
+            if (out == NULL)
+            {
+                logMsg(LOG_ERR, "canlogd: reopen %s: %s", logPath, strerror(errno));
+                rc = 1;
+                break;
+            }
         }
     }
 
-    fflush(out);
-    fsync(fileno(out));
-    fclose(out);
+    if (out != NULL)
+    {
+        fflush(out);
+        if (fsync(fileno(out)) != 0)
+        {
+            logMsg(LOG_WARNING, "canlogd: fsync %s: %s", logPath, strerror(errno));
+        }
+        fclose(out);
+    }
     logStats(dev, written);
     close(dev);
     if (useSyslog)
