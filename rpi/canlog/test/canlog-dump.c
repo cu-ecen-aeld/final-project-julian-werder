@@ -38,9 +38,10 @@ static int printStats(int fd)
         perror("CANLOG_IOC_GET_STATS");
         return 1;
     }
-    printf("received=%llu dropped=%llu ignored=%llu buffered=%u capacity=%u\n",
+    printf("received=%llu dropped=%llu ignored=%llu filtered=%llu buffered=%u capacity=%u\n",
            (unsigned long long)st.received, (unsigned long long)st.dropped,
-           (unsigned long long)st.ignored, st.buffered, st.capacity);
+           (unsigned long long)st.ignored, (unsigned long long)st.filtered, st.buffered,
+           st.capacity);
     return 0;
 }
 

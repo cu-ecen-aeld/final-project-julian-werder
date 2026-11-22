@@ -4,8 +4,10 @@
  * interface (module parameter ifname, default can0) into a fixed-size ring
  * buffer, timestamped on arrival. Userspace reads the frames, oldest first,
  * from /dev/canlog as struct canlog_record entries (canlog.h); poll() and the
- * stats/clear ioctls are supported. When the ring is full the oldest frame is
- * overwritten and counted as dropped.
+ * stats/clear/filter ioctls are supported. When the ring is full the oldest
+ * frame is overwritten and counted as dropped. An optional set of up to 16
+ * id/mask filters limits which frames are stored; the rest are counted as
+ * filtered.
  *
  * The interface may appear after the module loads, or go away while it is
  * loaded (e.g. the MCP2515 driver or vcan being removed): a netdevice notifier
@@ -56,6 +58,8 @@ struct canlog_ring {
 	u64 received;
 	u64 dropped;
 	u64 ignored;
+	u64 filtered;
+	struct canlog_filters filters; /* count == 0: keep every frame */
 	spinlock_t lock; /* receive path (softirq) vs. read/ioctl (process context) */
 };
 
@@ -76,6 +80,22 @@ static struct device *canlog_device;
 
 /* ---- Receive path ---- */
 
+/* True if can_id passes the filter set. Called with ring.lock held. */
+static bool canlog_match(u32 can_id)
+{
+	unsigned int i;
+
+	if (ring.filters.count == 0)
+		return true;
+	for (i = 0; i < ring.filters.count; i++) {
+		const struct canlog_filter *flt = &ring.filters.f[i];
+
+		if ((can_id & flt->mask) == (flt->id & flt->mask))
+			return true;
+	}
+	return false;
+}
+
 /* Called by the CAN core for every frame on the watched interface, in
  * softirq context under rcu_read_lock(). The skb belongs to the caller.
  */
@@ -92,6 +112,12 @@ static void canlog_rx(struct sk_buff *skb, void *data)
 		return;
 	}
 	cf = (const struct can_frame *)skb->data;
+
+	if (!canlog_match(cf->can_id)) {
+		ring.filtered++;
+		spin_unlock_bh(&ring.lock);
+		return;
+	}
 
 	if (ring.count == ring.capacity) {
 		/* Full: head is the oldest record and gets overwritten. */
@@ -243,6 +269,7 @@ static __poll_t canlog_poll(struct file *filp, poll_table *wait)
 
 static long canlog_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
+	struct canlog_filters filters;
 	struct canlog_stats stats;
 
 	switch (cmd) {
@@ -252,6 +279,7 @@ static long canlog_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		stats.received = ring.received;
 		stats.dropped = ring.dropped;
 		stats.ignored = ring.ignored;
+		stats.filtered = ring.filtered;
 		stats.buffered = ring.count;
 		stats.capacity = ring.capacity;
 		spin_unlock_bh(&ring.lock);
@@ -263,8 +291,23 @@ static long canlog_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		ring.received = 0;
 		ring.dropped = 0;
 		ring.ignored = 0;
+		ring.filtered = 0;
 		spin_unlock_bh(&ring.lock);
 		return 0;
+	case CANLOG_IOC_SET_FILTERS:
+		if (copy_from_user(&filters, (const void __user *)arg, sizeof(filters)))
+			return -EFAULT;
+		if (filters.count > CANLOG_MAX_FILTERS)
+			return -EINVAL;
+		spin_lock_bh(&ring.lock);
+		ring.filters = filters;
+		spin_unlock_bh(&ring.lock);
+		return 0;
+	case CANLOG_IOC_GET_FILTERS:
+		spin_lock_bh(&ring.lock);
+		filters = ring.filters;
+		spin_unlock_bh(&ring.lock);
+		return copy_to_user((void __user *)arg, &filters, sizeof(filters)) ? -EFAULT : 0;
 	default:
 		return -ENOTTY;
 	}

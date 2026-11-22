@@ -34,14 +34,37 @@ struct canlog_stats {
 	__u64 received; /* frames stored since load (or since CANLOG_IOC_CLEAR) */
 	__u64 dropped;  /* oldest frames overwritten because the ring was full */
 	__u64 ignored;  /* non-classic frames (CAN FD/XL) skipped */
+	__u64 filtered; /* frames not stored because no filter matched */
 	__u32 buffered; /* frames waiting to be read */
 	__u32 capacity; /* ring size in frames (module parameter ring_size) */
+};
+
+#define CANLOG_MAX_FILTERS 16
+
+/* A frame is kept if (can_id & mask) == (id & mask) for any filter, like a
+ * SocketCAN filter. can_id includes the EFF/RTR flags, as in canlog_record.
+ */
+struct canlog_filter {
+	__u32 id;
+	__u32 mask;
+};
+
+/* count == 0 keeps every frame (the default); count > CANLOG_MAX_FILTERS is
+ * rejected with -EINVAL. Only the first count entries of f[] are used.
+ */
+struct canlog_filters {
+	__u32 count;
+	struct canlog_filter f[CANLOG_MAX_FILTERS];
 };
 
 #define CANLOG_IOC_MAGIC 'k'
 /* Copy the counters to userspace. */
 #define CANLOG_IOC_GET_STATS _IOR(CANLOG_IOC_MAGIC, 1, struct canlog_stats)
-/* Discard buffered frames and zero the counters. */
+/* Discard buffered frames and zero the counters (the filters are kept). */
 #define CANLOG_IOC_CLEAR _IO(CANLOG_IOC_MAGIC, 2)
+/* Replace the filter set. */
+#define CANLOG_IOC_SET_FILTERS _IOW(CANLOG_IOC_MAGIC, 3, struct canlog_filters)
+/* Copy the current filter set to userspace. */
+#define CANLOG_IOC_GET_FILTERS _IOR(CANLOG_IOC_MAGIC, 4, struct canlog_filters)
 
 #endif /* CANLOG_H */
