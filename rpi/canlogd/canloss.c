@@ -147,7 +147,7 @@ static int sendTrigger(const char *iface, unsigned fps, unsigned long count)
     struct can_frame f;
     memset(&f, 0, sizeof(f));
     f.can_id = BURST_CTRL_ID;
-    f.len = CTRL_FRAME_LEN;
+    f.can_dlc = CTRL_FRAME_LEN;
     f.data[0] = BURST_CMD_START;
     f.data[1] = (uint8_t)(fps & 0xFF);
     f.data[2] = (uint8_t)(fps >> 8);
