@@ -212,6 +212,69 @@ START_TEST(test_due_counts)
 }
 END_TEST
 
+/* Control frame: command, fps u16 LE, count u32 LE. */
+START_TEST(test_burst_ctrl_good)
+{
+    /* start, 1000 fps = 0x03E8 -> E8 03, 100000 frames = 0x000186A0 -> A0 86 01 00 */
+    const uint8_t start[8] = {0x01, 0xE8, 0x03, 0xA0, 0x86, 0x01, 0x00, 0x00};
+    /* stop, rest ignored by the caller but still parsed; DLC exactly 7 is enough */
+    const uint8_t stop[7] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    EmuBurstCtrl_t c = {0xFF, 0xFFFF, 0xFFFFFFFFU};
+
+    ck_assert_int_eq(emuParseBurstCtrl(start, 8, &c), 0);
+    ck_assert_uint_eq(c.command, EMU_BURST_CMD_START);
+    ck_assert_uint_eq(c.fps, 1000);
+    ck_assert_uint_eq(c.count, 100000U);
+    ck_assert_int_eq(emuParseBurstCtrl(stop, 7, &c), 0);
+    ck_assert_uint_eq(c.command, EMU_BURST_CMD_STOP);
+    ck_assert_uint_eq(c.count, 0);
+}
+END_TEST
+
+/* A DLC below 7 is rejected and leaves the output alone. */
+START_TEST(test_burst_ctrl_short_dlc)
+{
+    const uint8_t d[8] = {0x01, 0xE8, 0x03, 0xA0, 0x86, 0x01, 0x00, 0x00};
+    EmuBurstCtrl_t c = {0xFF, 0xFFFF, 0xFFFFFFFFU};
+
+    ck_assert_int_eq(emuParseBurstCtrl(d, 6, &c), -1);
+    ck_assert_int_eq(emuParseBurstCtrl(d, 0, &c), -1);
+    ck_assert_uint_eq(c.command, 0xFF);
+    ck_assert_uint_eq(c.fps, 0xFFFF);
+    ck_assert_uint_eq(c.count, 0xFFFFFFFFU);
+}
+END_TEST
+
+START_TEST(test_burst_ctrl_unknown_cmd)
+{
+    const uint8_t d[8] = {0x02, 0xE8, 0x03, 0xA0, 0x86, 0x01, 0x00, 0x00};
+    const uint8_t e[8] = {0xFF, 0xE8, 0x03, 0xA0, 0x86, 0x01, 0x00, 0x00};
+    EmuBurstCtrl_t c = {0xFF, 0xFFFF, 0xFFFFFFFFU};
+
+    ck_assert_int_eq(emuParseBurstCtrl(d, 8, &c), -1);
+    ck_assert_int_eq(emuParseBurstCtrl(e, 8, &c), -1);
+    ck_assert_uint_eq(c.fps, 0xFFFF);
+}
+END_TEST
+
+/* Burst frame: sequence u32 little-endian, then four 0xA5 bytes. */
+START_TEST(test_burst_pack)
+{
+    const uint8_t s0[8] = {0x00, 0x00, 0x00, 0x00, 0xA5, 0xA5, 0xA5, 0xA5};
+    /* 0x12345678 -> 78 56 34 12 */
+    const uint8_t s1[8] = {0x78, 0x56, 0x34, 0x12, 0xA5, 0xA5, 0xA5, 0xA5};
+    const uint8_t s2[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xA5, 0xA5, 0xA5, 0xA5};
+    uint8_t got[EMU_DLC];
+
+    emuPackBurstFrame(0, got);
+    ck_assert_int_eq(memcmp(got, s0, EMU_DLC), 0);
+    emuPackBurstFrame(0x12345678U, got);
+    ck_assert_int_eq(memcmp(got, s1, EMU_DLC), 0);
+    emuPackBurstFrame(0xFFFFFFFFU, got);
+    ck_assert_int_eq(memcmp(got, s2, EMU_DLC), 0);
+}
+END_TEST
+
 static Suite *emuSuite(void)
 {
     Suite *su = suite_create("emu_messages");
@@ -226,6 +289,10 @@ static Suite *emuSuite(void)
     tcase_add_test(tc, test_model_phases);
     tcase_add_test(tc, test_soc_cycles);
     tcase_add_test(tc, test_due_counts);
+    tcase_add_test(tc, test_burst_ctrl_good);
+    tcase_add_test(tc, test_burst_ctrl_short_dlc);
+    tcase_add_test(tc, test_burst_ctrl_unknown_cmd);
+    tcase_add_test(tc, test_burst_pack);
     suite_add_tcase(su, tc);
     return su;
 }

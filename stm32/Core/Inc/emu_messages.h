@@ -88,6 +88,38 @@ void emuPackPduStatus(const EmuState_t *s, uint8_t data[EMU_DLC]);
 void emuPackImdStatus(const EmuState_t *s, uint8_t data[EMU_DLC]);
 
 /*
+ * Loss-test burst mode. A control frame on EMU_ID_BURST_CTRL starts or stops a
+ * burst of EMU_ID_BURST_DATA frames. Unlike the car messages, the burst fields
+ * are little-endian.
+ *   control: byte 0 = command, bytes 1-2 = frames per second (u16 LE),
+ *            bytes 3-6 = frame count (u32 LE)
+ *   burst:   bytes 0-3 = sequence number from 0 (u32 LE), bytes 4-7 = 0xA5
+ */
+#define EMU_ID_BURST_CTRL 0x7F0U
+#define EMU_ID_BURST_DATA 0x7F1U
+
+#define EMU_BURST_CMD_STOP 0U
+#define EMU_BURST_CMD_START 1U
+#define EMU_BURST_CTRL_MIN_DLC 7U
+#define EMU_BURST_FILL 0xA5U
+
+typedef struct {
+    uint8_t command; /* EMU_BURST_CMD_STOP or EMU_BURST_CMD_START */
+    uint16_t fps;
+    uint32_t count;
+} EmuBurstCtrl_t;
+
+/*
+ * Parses a control frame of dlc bytes. Returns 0 and fills out on success;
+ * returns -1 (out untouched) if dlc is below EMU_BURST_CTRL_MIN_DLC or the
+ * command is unknown.
+ */
+int emuParseBurstCtrl(const uint8_t *data, uint32_t dlc, EmuBurstCtrl_t *out);
+
+/* Packs burst frame number seq. */
+void emuPackBurstFrame(uint32_t seq, uint8_t data[EMU_DLC]);
+
+/*
  * Writes the messages due at t_ms (t_ms % period_ms == 0) to out, at most max
  * entries, in schedule order. Returns the number written.
  */

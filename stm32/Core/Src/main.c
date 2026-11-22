@@ -125,7 +125,8 @@ int main(void)
   MX_GPIO_Init();
   MX_FDCAN1_Init();
   /* USER CODE BEGIN 2 */
-  /* TX-only node: no filters configured. */
+  /* Mostly a TX node; only the burst control frame (0x7F0) is received. */
+  emuCanRxConfig();
   if (HAL_FDCAN_Start(&hfdcan1) != HAL_OK)
   {
     Error_Handler();

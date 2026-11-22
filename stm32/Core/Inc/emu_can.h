@@ -14,6 +14,10 @@
 #define EMU_CAN_LOOPBACK 0
 #endif
 
+/* Configures the FDCAN RX filter so only the burst control frame (ID 0x7F0)
+ * reaches RX FIFO 0. Call after MX_FDCAN1_Init() and before HAL_FDCAN_Start(). */
+void emuCanRxConfig(void);
+
 /* Creates the "emuCan" task (static stack and control block). Call after
  * osKernelInitialize() and before osKernelStart(). */
 void emuCanTaskCreate(void);

@@ -175,6 +175,34 @@ void emuPackImdStatus(const EmuState_t *s, uint8_t data[EMU_DLC])
     data[2] = s->imd_status;
 }
 
+int emuParseBurstCtrl(const uint8_t *data, uint32_t dlc, EmuBurstCtrl_t *out)
+{
+    if (dlc < EMU_BURST_CTRL_MIN_DLC) {
+        return -1;
+    }
+    if (data[0] != EMU_BURST_CMD_STOP && data[0] != EMU_BURST_CMD_START) {
+        return -1;
+    }
+    out->command = data[0];
+    out->fps = (uint16_t)((uint32_t)data[1] | ((uint32_t)data[2] << 8));
+    out->count = (uint32_t)data[3] | ((uint32_t)data[4] << 8)
+                 | ((uint32_t)data[5] << 16) | ((uint32_t)data[6] << 24);
+    return 0;
+}
+
+void emuPackBurstFrame(uint32_t seq, uint8_t data[EMU_DLC])
+{
+    uint32_t i;
+
+    data[0] = (uint8_t)(seq & 0xFFU);
+    data[1] = (uint8_t)((seq >> 8) & 0xFFU);
+    data[2] = (uint8_t)((seq >> 16) & 0xFFU);
+    data[3] = (uint8_t)(seq >> 24);
+    for (i = 4; i < EMU_DLC; i++) {
+        data[i] = EMU_BURST_FILL;
+    }
+}
+
 uint32_t emuDueMessages(uint32_t t_ms, const EmuMsg_t **out, uint32_t max)
 {
     uint32_t n = 0;
