@@ -17,6 +17,7 @@ endef
 
 define CANLOGD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/canlogd $(TARGET_DIR)/usr/bin/canlogd
+	$(INSTALL) -D -m 0755 $(@D)/canloss $(TARGET_DIR)/usr/bin/canloss
 endef
 
 $(eval $(generic-package))
