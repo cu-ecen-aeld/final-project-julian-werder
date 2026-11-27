@@ -18,6 +18,7 @@
 #define EMU_ID_BMS_CELLS 0x0B1U
 #define EMU_ID_PDU_STATUS 0x0C0U
 #define EMU_ID_IMD_STATUS 0x0D0U
+#define EMU_ID_FW_VERSION 0x0F0U
 
 #define EMU_PERIOD_INV_STATUS_MS 10U
 #define EMU_PERIOD_INV_TEMPS_MS 100U
@@ -25,8 +26,9 @@
 #define EMU_PERIOD_BMS_CELLS_MS 100U
 #define EMU_PERIOD_PDU_STATUS_MS 100U
 #define EMU_PERIOD_IMD_STATUS_MS 100U
+#define EMU_PERIOD_FW_VERSION_MS 1000U
 
-#define EMU_MSG_COUNT 6U
+#define EMU_MSG_COUNT 7U
 
 /* Model timeline (ms inside the 20 s cycle). */
 #define EMU_CYCLE_MS 20000U
@@ -86,6 +88,17 @@ void emuPackBmsPack(const EmuState_t *s, uint8_t data[EMU_DLC]);
 void emuPackBmsCells(const EmuState_t *s, uint8_t data[EMU_DLC]);
 void emuPackPduStatus(const EmuState_t *s, uint8_t data[EMU_DLC]);
 void emuPackImdStatus(const EmuState_t *s, uint8_t data[EMU_DLC]);
+
+/*
+ * Firmware version frame (ID 0x0F0, every 1000 ms): bytes 0-3 = EMU_FW_VERSION
+ * (u32 little-endian, like the burst fields), bytes 4-7 = 0. The state is not
+ * used. EMU_FW_VERSION defaults to 1 and can be set with
+ * -DEMU_EXTRA_DEFINES="EMU_FW_VERSION=2".
+ */
+#ifndef EMU_FW_VERSION
+#define EMU_FW_VERSION 1U
+#endif
+void emuPackFwVersion(const EmuState_t *s, uint8_t data[EMU_DLC]);
 
 /*
  * Loss-test burst mode. A control frame on EMU_ID_BURST_CTRL starts or stops a

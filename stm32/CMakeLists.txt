@@ -52,6 +52,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
+    # Shared bootloader protocol header (macros only, blproto.c is not built into the app)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common/blproto
 )
 
 # Extra compile definitions, semicolon-separated, e.g.
@@ -62,6 +64,12 @@ set(EMU_EXTRA_DEFINES "" CACHE STRING "Extra compile definitions")
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
     ${EMU_EXTRA_DEFINES}
+)
+
+# Also write can_emulator.bin (the image canflash sends) next to the .elf
+add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${CMAKE_PROJECT_NAME}> $<TARGET_FILE_DIR:${CMAKE_PROJECT_NAME}>/${CMAKE_PROJECT_NAME}.bin
+    COMMENT "Creating ${CMAKE_PROJECT_NAME}.bin"
 )
 
 # Remove wrong libob.a library dependency when using cpp files

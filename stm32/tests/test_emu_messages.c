@@ -178,8 +178,8 @@ START_TEST(test_due_counts)
 {
     static const uint16_t ids[EMU_MSG_COUNT] = {
         EMU_ID_INV_STATUS, EMU_ID_INV_TEMPS, EMU_ID_BMS_PACK,
-        EMU_ID_BMS_CELLS, EMU_ID_PDU_STATUS, EMU_ID_IMD_STATUS};
-    static const uint32_t want[EMU_MSG_COUNT] = {100, 10, 50, 10, 10, 10};
+        EMU_ID_BMS_CELLS, EMU_ID_PDU_STATUS, EMU_ID_IMD_STATUS, EMU_ID_FW_VERSION};
+    static const uint32_t want[EMU_MSG_COUNT] = {100, 10, 50, 10, 10, 10, 1};
     uint32_t count[EMU_MSG_COUNT] = {0};
     const EmuMsg_t *due[EMU_MSG_COUNT];
     uint32_t t;
@@ -275,6 +275,50 @@ START_TEST(test_burst_pack)
 }
 END_TEST
 
+/*
+ * Version frame 0x0F0: EMU_FW_VERSION u32 little-endian, then four 0 bytes,
+ * whatever the model state. run_tests.sh builds once with the default (1) and
+ * once with 0x01020304, so a wrong byte order shows up.
+ */
+START_TEST(test_fw_version)
+{
+#if EMU_FW_VERSION == 1
+    const uint8_t want[8] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+#elif EMU_FW_VERSION == 0x01020304
+    const uint8_t want[8] = {0x04, 0x03, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00};
+#else
+#error "test_fw_version has no expected bytes for this EMU_FW_VERSION"
+#endif
+
+    expectAt(0, emuPackFwVersion, want);
+    expectAt(8000, emuPackFwVersion, want);
+}
+END_TEST
+
+/* The version frame is in the schedule: ID 0x0F0, 1000 ms, due at t=0 and t=1000 only. */
+START_TEST(test_fw_version_in_schedule)
+{
+    const EmuMsg_t *due[EMU_MSG_COUNT];
+    uint32_t n;
+    uint32_t i;
+    uint32_t found = 0;
+
+    ck_assert_uint_eq(EMU_ID_FW_VERSION, 0x0F0U);
+    n = emuDueMessages(1000, due, EMU_MSG_COUNT);
+    for (i = 0; i < n; i++) {
+        if (due[i]->id == 0x0F0U) {
+            found++;
+            ck_assert_uint_eq(due[i]->period_ms, 1000U);
+        }
+    }
+    ck_assert_uint_eq(found, 1);
+    n = emuDueMessages(500, due, EMU_MSG_COUNT);
+    for (i = 0; i < n; i++) {
+        ck_assert_uint_ne(due[i]->id, 0x0F0U);
+    }
+}
+END_TEST
+
 static Suite *emuSuite(void)
 {
     Suite *su = suite_create("emu_messages");
@@ -293,6 +337,8 @@ static Suite *emuSuite(void)
     tcase_add_test(tc, test_burst_ctrl_short_dlc);
     tcase_add_test(tc, test_burst_ctrl_unknown_cmd);
     tcase_add_test(tc, test_burst_pack);
+    tcase_add_test(tc, test_fw_version);
+    tcase_add_test(tc, test_fw_version_in_schedule);
     suite_add_tcase(su, tc);
     return su;
 }

@@ -23,6 +23,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "blproto.h"
 #include "debug_uart.h"
 #include "emu_can.h"
 /* USER CODE END Includes */
@@ -83,7 +84,9 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-
+  /* The app starts at 0x08020000 behind the bootloader; the bootloader sets VTOR too. */
+  SCB->VTOR = BL_APP_BASE_ADDR;
+  __DSB();
   /* USER CODE END 1 */
 
   /* MPU Configuration--------------------------------------------------------*/

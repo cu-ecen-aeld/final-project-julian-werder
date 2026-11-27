@@ -6,6 +6,12 @@
 #include "main.h"
 #include "debug_uart.h"
 #include "emu_messages.h"
+#include "blproto.h"
+
+/* CAN node number of this emulator for the bootloader protocol (0-15). */
+#ifndef EMU_NODE_ID
+#define EMU_NODE_ID 1
+#endif
 
 #define EMU_CAN_TASK_STACK_WORDS 1024U
 #define EMU_CAN_STEP_MS 1U
@@ -13,6 +19,7 @@
 
 #define EMU_CAN_STEPS_PER_S 1000U
 #define EMU_CAN_RX_BYTES_MAX 8U
+#define EMU_CAN_HELLO_MIN_DLC 1U
 
 extern FDCAN_HandleTypeDef hfdcan1;
 
@@ -67,13 +74,14 @@ void emuCanRxConfig(void)
 {
     FDCAN_FilterTypeDef filter;
 
-    /* One standard filter: the burst control ID into RX FIFO 0. */
+    /* One standard dual filter into RX FIFO 0: the burst control ID and the
+     * bootloader command ID of this node (HELLO resets into the bootloader). */
     filter.IdType = FDCAN_STANDARD_ID;
     filter.FilterIndex = 0U;
     filter.FilterType = FDCAN_FILTER_DUAL;
     filter.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
     filter.FilterID1 = EMU_ID_BURST_CTRL;
-    filter.FilterID2 = EMU_ID_BURST_CTRL;
+    filter.FilterID2 = BL_ID_CMD(EMU_NODE_ID);
     if (HAL_FDCAN_ConfigFilter(&hfdcan1, &filter) != HAL_OK) {
         Error_Handler();
     }
@@ -97,7 +105,17 @@ static void emuCanPollControl(EmuBurstState_t *burst)
         if (HAL_FDCAN_GetRxMessage(&hfdcan1, FDCAN_RX_FIFO0, &hdr, data) != HAL_OK) {
             return;
         }
-        if (hdr.IdType != FDCAN_STANDARD_ID || hdr.Identifier != EMU_ID_BURST_CTRL) {
+        if (hdr.IdType != FDCAN_STANDARD_ID) {
+            continue;
+        }
+        if (hdr.Identifier == BL_ID_CMD(EMU_NODE_ID)) {
+            /* HELLO: restart into the bootloader, which stays for the flash. */
+            if (hdr.DataLength >= EMU_CAN_HELLO_MIN_DLC && data[0] == BL_CMD_HELLO) {
+                NVIC_SystemReset();
+            }
+            continue;
+        }
+        if (hdr.Identifier != EMU_ID_BURST_CTRL) {
             continue;
         }
         if (emuParseBurstCtrl(data, hdr.DataLength, &ctrl) != 0) {

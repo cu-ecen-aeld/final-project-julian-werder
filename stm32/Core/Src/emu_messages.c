@@ -15,6 +15,7 @@ static const EmuMsg_t emuSchedule[EMU_MSG_COUNT] = {
     {EMU_ID_BMS_CELLS, EMU_PERIOD_BMS_CELLS_MS, emuPackBmsCells},
     {EMU_ID_PDU_STATUS, EMU_PERIOD_PDU_STATUS_MS, emuPackPduStatus},
     {EMU_ID_IMD_STATUS, EMU_PERIOD_IMD_STATUS_MS, emuPackImdStatus},
+    {EMU_ID_FW_VERSION, EMU_PERIOD_FW_VERSION_MS, emuPackFwVersion},
 };
 
 /* Round to nearest, halves away from zero (no libm). */
@@ -215,4 +216,19 @@ uint32_t emuDueMessages(uint32_t t_ms, const EmuMsg_t **out, uint32_t max)
         }
     }
     return n;
+}
+
+void emuPackFwVersion(const EmuState_t *s, uint8_t data[EMU_DLC])
+{
+    uint32_t v = (uint32_t)EMU_FW_VERSION;
+    uint32_t i;
+
+    (void)s;
+    data[0] = (uint8_t)(v & 0xFFU);
+    data[1] = (uint8_t)((v >> 8) & 0xFFU);
+    data[2] = (uint8_t)((v >> 16) & 0xFFU);
+    data[3] = (uint8_t)(v >> 24);
+    for (i = 4; i < EMU_DLC; i++) {
+        data[i] = 0;
+    }
 }
