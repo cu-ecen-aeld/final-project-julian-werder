@@ -65,3 +65,27 @@ canloss -r 2000 -n 10000
 About 5 s. It prints `received`, `missing`, `duplicates`, `out_of_order`, then the canlog `dropped` counter and `can0`'s
 `rx_dropped` and `rx_over_errors`. All zero missing means nothing was lost between the bus and the TCP client at 50%
 bus load. The full table (1000 to 3600 frames/s) is in `rpi/README.md`.
+
+## 9. Reflash over CAN
+The emulator sends a version frame, ID 0x0F0, once a second. Bytes 0-3 are the firmware version. Before this part,
+version 1 must be on the board: after the ST-LINK flash the board has no app record and sits in the bootloader, so
+copy the default build `can_emulator.bin` to the Pi (`cat build/Debug/can_emulator.bin | ssh root@<pi> 'cat >
+/root/app.bin'`) and run `canflash /root/app.bin` once.
+```
+canlog-dump | grep 0F0
+```
+Shows version 1 (`01 00 00 00`). On the laptop, build version 2 and copy it over:
+```
+cd stm32 && cmake --preset Debug -DEMU_EXTRA_DEFINES="EMU_FW_VERSION=2" && cmake --build --preset Debug
+cat build/Debug/can_emulator.bin | ssh root@<pi> 'cat > /root/app.bin'
+```
+On the Pi:
+```
+canflash /root/app.bin
+```
+Progress prints every 10%, then the size, CRC, time and KB/s, and it exits 0 after VERIFY and RUN replied OK.
+```
+canlog-dump | grep 0F0
+```
+Now it says version 2. The flash frames (IDs 0x701, 0x741, 0x781) are in `/root/canlog.log`. Details are in
+[reflash.md](reflash.md).
