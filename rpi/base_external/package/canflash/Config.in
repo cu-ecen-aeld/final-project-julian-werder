@@ -1,0 +1,5 @@
+config BR2_PACKAGE_CANFLASH
+	bool "canflash"
+	help
+	  Flashes the NUCLEO over CAN through its bootloader:
+	  canflash [-i can0] [-n node] image.bin
