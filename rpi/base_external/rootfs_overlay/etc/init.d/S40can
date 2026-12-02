@@ -1,17 +1,41 @@
 #!/bin/sh
-# Brings up can0 (MCP2515 HAT) at the car bus bitrate.
+# Brings up can0 at the car bus bitrate: the MCP2515 HAT if it probed, otherwise a USB slcan adapter.
 
 BITRATE=500000
+# slcand speed code for 500 kbit/s
+SLCAN_SPEED=6
+SLCAN_TTY=/dev/ttyACM0
+
+start_slcan() {
+	# USB enumerates in the background, so give the adapter a few seconds to show up
+	for i in 1 2 3 4 5; do
+		[ -e $SLCAN_TTY ] && break
+		sleep 1
+	done
+	[ -e $SLCAN_TTY ] || { echo "No can0: HAT didn't probe and no $SLCAN_TTY"; exit 1; }
+	echo "Starting can0 on USB slcan adapter $SLCAN_TTY"
+	slcand -o -c -s$SLCAN_SPEED $SLCAN_TTY can0 || exit 1
+	for i in 1 2 3 4 5; do
+		[ -e /sys/class/net/can0 ] && break
+		sleep 1
+	done
+	ip link set can0 up || exit 1
+}
 
 case "$1" in
 start)
-	echo "Starting can0 at $BITRATE bit/s"
-	ip link set can0 down 2>/dev/null
-	ip link set can0 up type can bitrate $BITRATE || exit 1
+	if [ -e /sys/class/net/can0 ]; then
+		echo "Starting can0 at $BITRATE bit/s"
+		ip link set can0 down 2>/dev/null
+		ip link set can0 up type can bitrate $BITRATE || exit 1
+	else
+		start_slcan
+	fi
 	;;
 stop)
 	echo "Stopping can0"
 	ip link set can0 down
+	killall slcand 2>/dev/null
 	;;
 restart)
 	"$0" stop
