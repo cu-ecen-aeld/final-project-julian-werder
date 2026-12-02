@@ -52,6 +52,8 @@
 #define WAIT_ERROR (-1)
 
 static uint8_t gImage[BL_APP_MAX_SIZE + 1u];
+/* -x: send and expect 29-bit IDs, for USB adapters that only pass extended frames */
+static int gExtIds;
 
 /* Returns the monotonic clock in milliseconds. */
 static int64_t nowMs(void)
@@ -95,8 +97,13 @@ static int openSocket(const char *iface, uint8_t node)
         close(fd);
         return -1;
     }
-    flt.can_id = BL_ID_RSP(node);
-    flt.can_mask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG;
+    if (gExtIds) {
+        flt.can_id = BL_ID_RSP(node) | CAN_EFF_FLAG;
+        flt.can_mask = CAN_EFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG;
+    } else {
+        flt.can_id = BL_ID_RSP(node);
+        flt.can_mask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG;
+    }
     if (setsockopt(fd, SOL_CAN_RAW, CAN_RAW_FILTER, &flt, sizeof(flt)) < 0) {
         fprintf(stderr, "canflash: CAN_RAW_FILTER: %s\n", strerror(errno));
         close(fd);
@@ -120,7 +127,7 @@ static int sendFrameQuiet(int fd, const BlFrame_t *f)
     ssize_t n;
 
     memset(&cf, 0, sizeof(cf));
-    cf.can_id = f->id;
+    cf.can_id = gExtIds ? (f->id | CAN_EFF_FLAG) : f->id;
     cf.can_dlc = f->dlc;
     memcpy(cf.data, f->data, sizeof(cf.data));
     n = write(fd, &cf, sizeof(cf));
@@ -185,7 +192,7 @@ static int recvFrame(int fd, int64_t deadline, BlFrame_t *f)
         if (n != (ssize_t)sizeof(cf)) {
             continue;
         }
-        f->id = cf.can_id & CAN_SFF_MASK;
+        f->id = cf.can_id & (gExtIds ? CAN_EFF_MASK : CAN_SFF_MASK);
         f->dlc = cf.can_dlc;
         memcpy(f->data, cf.data, sizeof(f->data));
         return WAIT_GOT;
@@ -389,8 +396,9 @@ static long readImage(const char *path)
 /* Prints usage. */
 static void usage(void)
 {
-    fprintf(stderr, "usage: canflash [-i can0] [-n node] <image.bin>\n"
-                    "       canflash [-i can0] [-n node] --info\n");
+    fprintf(stderr, "usage: canflash [-i can0] [-n node] [-x] <image.bin>\n"
+                    "       canflash [-i can0] [-n node] [-x] --info\n"
+                    "  -x  use 29-bit IDs (adapters that only pass extended frames)\n");
 }
 
 /* Flashes gImage[0..size): ERASE, WRITE, VERIFY, RUN. Returns 0 or -1 with the failure printed. */
@@ -452,6 +460,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "canflash: node must be 0..%u\n", BL_NODE_MAX);
                 return 2;
             }
+        } else if (strcmp(argv[i], "-x") == 0) {
+            gExtIds = 1;
         } else if (strcmp(argv[i], "--info") == 0) {
             infoOnly = 1;
         } else if (argv[i][0] != '-' && path == NULL) {

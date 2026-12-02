@@ -28,7 +28,13 @@
 #define EMU_PERIOD_IMD_STATUS_MS 100U
 #define EMU_PERIOD_FW_VERSION_MS 1000U
 
+/* EMU_CAR_BUS=1 drops the emulated car messages so the app can sit on a real car bus; only the version
+ * frame stays */
+#ifdef EMU_CAR_BUS
+#define EMU_MSG_COUNT 1U
+#else
 #define EMU_MSG_COUNT 7U
+#endif
 
 /* Model timeline (ms inside the 20 s cycle). */
 #define EMU_CYCLE_MS 20000U

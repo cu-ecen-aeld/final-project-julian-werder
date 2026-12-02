@@ -41,6 +41,8 @@
 
 static FDCAN_HandleTypeDef hfdcan1;
 static BlCore_t bl;
+/* Replies use the ID format of the last host frame (some USB adapters only pass 29-bit frames) */
+static uint32_t replyIdType = FDCAN_STANDARD_ID;
 
 static void SystemClock_Config(void);
 static void MX_FDCAN1_Init(void);
@@ -238,13 +240,14 @@ static int canReceive(BlFrame_t *f)
     if (HAL_FDCAN_GetRxMessage(&hfdcan1, FDCAN_RX_FIFO0, &hdr, data) != HAL_OK) {
         return 0;
     }
-    if (hdr.IdType != FDCAN_STANDARD_ID || hdr.RxFrameType != FDCAN_DATA_FRAME
+    if (hdr.RxFrameType != FDCAN_DATA_FRAME
         || hdr.DataLength > FDCAN_DLC_BYTES_8) {
         /* The filters should keep these out; drop silently if not. */
         memset(f, 0, sizeof(*f));
         return 0;
     }
     memset(f, 0, sizeof(*f));
+    replyIdType = hdr.IdType;
     f->id = hdr.Identifier;
     f->dlc = (uint8_t)hdr.DataLength;   /* DLC code == byte count up to 8 */
     memcpy(f->data, data, f->dlc);
@@ -263,7 +266,7 @@ static int canSend(const BlFrame_t *f)
     memset(data, 0, sizeof(data));
     memcpy(data, f->data, 8U);
     hdr.Identifier = f->id;
-    hdr.IdType = FDCAN_STANDARD_ID;
+    hdr.IdType = replyIdType;
     hdr.TxFrameType = FDCAN_DATA_FRAME;
     hdr.DataLength = f->dlc;
     hdr.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
@@ -275,7 +278,7 @@ static int canSend(const BlFrame_t *f)
 }
 
 /**
-  * @brief  One standard dual filter (this node's CMD and DATA IDs) into FIFO0;
+  * @brief  One dual filter (this node's CMD and DATA IDs, standard and extended) into FIFO0;
   *         everything else is rejected.
   */
 static void canRxConfig(void)
@@ -288,6 +291,11 @@ static void canRxConfig(void)
     filter.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
     filter.FilterID1 = BL_ID_CMD(BL_NODE_ID);
     filter.FilterID2 = BL_ID_DATA(BL_NODE_ID);
+    if (HAL_FDCAN_ConfigFilter(&hfdcan1, &filter) != HAL_OK) {
+        Error_Handler();
+    }
+    /* Same IDs as 29-bit frames, for hosts on extended-only adapters */
+    filter.IdType = FDCAN_EXTENDED_ID;
     if (HAL_FDCAN_ConfigFilter(&hfdcan1, &filter) != HAL_OK) {
         Error_Handler();
     }

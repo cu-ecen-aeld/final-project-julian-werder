@@ -8,6 +8,13 @@
 #include "emu_messages.h"
 #include "blproto.h"
 
+/* EMU_CAR_BUS: the host adapter on a car bus may only pass 29-bit frames, so send and accept extended IDs */
+#ifdef EMU_CAR_BUS
+#define EMU_CAN_ID_TYPE FDCAN_EXTENDED_ID
+#else
+#define EMU_CAN_ID_TYPE FDCAN_STANDARD_ID
+#endif
+
 /* CAN node number of this emulator for the bootloader protocol (0-15). */
 #ifndef EMU_NODE_ID
 #define EMU_NODE_ID 1
@@ -54,7 +61,7 @@ static uint32_t emuCanSend(uint32_t id, const uint8_t data[EMU_DLC])
     }
 
     hdr.Identifier = id;
-    hdr.IdType = FDCAN_STANDARD_ID;
+    hdr.IdType = EMU_CAN_ID_TYPE;
     hdr.TxFrameType = FDCAN_DATA_FRAME;
     hdr.DataLength = FDCAN_DLC_BYTES_8;
     hdr.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
@@ -76,7 +83,7 @@ void emuCanRxConfig(void)
 
     /* One standard dual filter into RX FIFO 0: the burst control ID and the
      * bootloader command ID of this node (HELLO resets into the bootloader). */
-    filter.IdType = FDCAN_STANDARD_ID;
+    filter.IdType = EMU_CAN_ID_TYPE;
     filter.FilterIndex = 0U;
     filter.FilterType = FDCAN_FILTER_DUAL;
     filter.FilterConfig = FDCAN_FILTER_TO_RXFIFO0;
@@ -105,7 +112,7 @@ static void emuCanPollControl(EmuBurstState_t *burst)
         if (HAL_FDCAN_GetRxMessage(&hfdcan1, FDCAN_RX_FIFO0, &hdr, data) != HAL_OK) {
             return;
         }
-        if (hdr.IdType != FDCAN_STANDARD_ID) {
+        if (hdr.IdType != EMU_CAN_ID_TYPE) {
             continue;
         }
         if (hdr.Identifier == BL_ID_CMD(EMU_NODE_ID)) {

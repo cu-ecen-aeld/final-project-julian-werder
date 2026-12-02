@@ -9,12 +9,14 @@
 #define EMU_ERPM_TO_A 0.005
 
 static const EmuMsg_t emuSchedule[EMU_MSG_COUNT] = {
+#ifndef EMU_CAR_BUS
     {EMU_ID_INV_STATUS, EMU_PERIOD_INV_STATUS_MS, emuPackInvStatus},
     {EMU_ID_INV_TEMPS, EMU_PERIOD_INV_TEMPS_MS, emuPackInvTemps},
     {EMU_ID_BMS_PACK, EMU_PERIOD_BMS_PACK_MS, emuPackBmsPack},
     {EMU_ID_BMS_CELLS, EMU_PERIOD_BMS_CELLS_MS, emuPackBmsCells},
     {EMU_ID_PDU_STATUS, EMU_PERIOD_PDU_STATUS_MS, emuPackPduStatus},
     {EMU_ID_IMD_STATUS, EMU_PERIOD_IMD_STATUS_MS, emuPackImdStatus},
+#endif
     {EMU_ID_FW_VERSION, EMU_PERIOD_FW_VERSION_MS, emuPackFwVersion},
 };
 
